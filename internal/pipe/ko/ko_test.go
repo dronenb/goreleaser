@@ -4,7 +4,9 @@ import (
 	stdctx "context"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -481,6 +483,54 @@ func TestSnapshot(t *testing.T) {
 	require.Len(t, manifests, 1)
 	require.NotEmpty(t, manifests[0].Name)
 	require.Equal(t, manifests[0].Name, manifests[0].Path)
+	require.NotEmpty(t, manifests[0].Extra[artifact.ExtraDigest])
+	require.Equal(t, "default", manifests[0].Extra[artifact.ExtraID])
+}
+
+func TestPublishTarball(t *testing.T) {
+	testlib.SkipIfWindows(t, "ko doesn't work in windows")
+	tarball := filepath.Join(t.TempDir(), "test-{{ .Version }}.tar")
+	ctx := testctx.WrapWithCfg(t.Context(), config.Project{
+		ProjectName: "test",
+		Builds: []config.Build{
+			{
+				ID: "foo",
+				BuildDetails: config.BuildDetails{
+					Ldflags: []string{"-s", "-w"},
+					Flags:   []string{"-tags", "netgo"},
+					Env:     []string{"GOCACHE=" + gocacheOnce()},
+				},
+			},
+		},
+		Kos: []config.Ko{
+			{
+				ID:           "default",
+				Build:        "foo",
+				WorkingDir:   "./testdata/app/",
+				Repositories: []string{"example.com/goreleaser/test"},
+				Tags:         []string{"latest"},
+				Tarball:      tarball,
+				SBOM:         "none",
+			},
+		},
+	}, testctx.WithVersion("1.2.0"), testctx.Snapshot)
+
+	require.NoError(t, Pipe{}.Default(ctx))
+	require.NoError(t, Pipe{}.Run(ctx))
+
+	path := filepath.Join(filepath.Dir(tarball), "test-1.2.0.tar")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.NotZero(t, info.Size())
+
+	files := ctx.Artifacts.Filter(artifact.ByType(artifact.UploadableFile)).List()
+	require.Len(t, files, 1)
+	require.Equal(t, "test-1.2.0.tar", files[0].Name)
+	require.Equal(t, path, files[0].Path)
+	require.Equal(t, "default", files[0].Extra[artifact.ExtraID])
+
+	manifests := ctx.Artifacts.Filter(artifact.ByType(artifact.DockerManifest)).List()
+	require.Len(t, manifests, 1)
 	require.NotEmpty(t, manifests[0].Extra[artifact.ExtraDigest])
 	require.Equal(t, "default", manifests[0].Extra[artifact.ExtraID])
 }

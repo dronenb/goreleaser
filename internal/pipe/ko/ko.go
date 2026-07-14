@@ -180,6 +180,7 @@ type buildOptions struct {
 	flags               []string
 	env                 []string
 	imageRepos          []string
+	tarball             string
 	workingDir          string
 	platforms           []string
 	baseImage           string
@@ -310,7 +311,9 @@ func doBuild(ctx *context.Context, ko config.Ko) error {
 		LocalDomain:         getLocalDomain(ko),
 	}
 	var p publish.Interface
-	if ctx.Snapshot {
+	if opts.tarball != "" {
+		p = publish.NewTarball(opts.tarball, opts.imageRepos[0], options.MakeNamer(po), opts.tags)
+	} else if ctx.Snapshot {
 		p, err = publish.NewDaemon(
 			options.MakeNamer(po),
 			opts.tags,
@@ -327,11 +330,17 @@ func doBuild(ctx *context.Context, ko config.Ko) error {
 	if err != nil {
 		return fmt.Errorf("newPublisher: %w", err)
 	}
-	defer func() { _ = p.Close() }()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = p.Close()
+		}
+	}()
 	ref, err := p.Publish(ctx, r, opts.importPath)
 	if err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
+	closed = true
 	if err := p.Close(); err != nil {
 		return fmt.Errorf("close: %w", err)
 	}
@@ -341,8 +350,11 @@ func doBuild(ctx *context.Context, ko config.Ko) error {
 		ref.Name(),
 		ref.Context().Digest(ref.Identifier()).DigestStr(),
 	))
+	if opts.tarball != "" {
+		ctx.Artifacts.Add(makeTarballArtifact(ko.ID, opts.tarball))
+	}
 
-	if ctx.Snapshot || len(opts.imageRepos) == 1 {
+	if ctx.Snapshot || opts.tarball != "" || len(opts.imageRepos) == 1 {
 		// do not copy images when snapshoting, as these images will be
 		// local only anyway.
 		return nil
@@ -408,6 +420,7 @@ func buildBuildOptions(ctx *context.Context, cfg config.Ko) (*buildOptions, erro
 		platforms:           cfg.Platforms,
 		sbom:                cfg.SBOM,
 		imageRepos:          cfg.Repositories,
+		tarball:             cfg.Tarball,
 		user:                cfg.User,
 		SBOMDirectory:       cfg.SBOMDirectory,
 	}
@@ -472,6 +485,14 @@ func buildBuildOptions(ctx *context.Context, cfg config.Ko) (*buildOptions, erro
 			return nil, err
 		}
 		opts.ldflags = ldflags
+	}
+
+	if cfg.Tarball != "" {
+		tarball, err := tmpl.New(ctx).Apply(cfg.Tarball)
+		if err != nil {
+			return nil, err
+		}
+		opts.tarball = tarball
 	}
 	return opts, nil
 }
@@ -565,6 +586,19 @@ func makeArtifact(id, name, digest string) *artifact.Artifact {
 	}
 	if digest != "" {
 		art.Extra[artifact.ExtraDigest] = digest
+	}
+	return art
+}
+
+func makeTarballArtifact(id, path string) *artifact.Artifact {
+	art := &artifact.Artifact{
+		Type:  artifact.UploadableFile,
+		Name:  filepath.Base(path),
+		Path:  path,
+		Extra: map[string]any{},
+	}
+	if id != "" {
+		art.Extra[artifact.ExtraID] = id
 	}
 	return art
 }

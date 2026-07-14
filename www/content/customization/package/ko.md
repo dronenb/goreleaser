@@ -66,6 +66,16 @@ kos:
       - ghcr.io/foo/bar
       - foo/bar
 
+    # Path to save the image tarball.
+    # When set, Ko will write the image tarball directly instead of publishing
+    # to a registry or local Docker daemon.
+    #
+    # Templates: allowed.
+    tarball: "dist/foo.tar"
+
+    # Note: this uses Ko's native tarball publisher, which does not support
+    # multi-platform image indexes.
+
     # Repository to push to.
     #
     # Default: '$KO_DOCKER_REPO'.

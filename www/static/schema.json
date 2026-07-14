@@ -2207,6 +2207,9 @@
 						},
 						"type": "array"
 					},
+					"tarball": {
+						"type": "string"
+					},
 					"platforms": {
 						"items": {
 							"type": "string"

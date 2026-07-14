@@ -405,6 +405,7 @@ type Ko struct {
 	Annotations         map[string]string `yaml:"annotations,omitempty" json:"annotations,omitempty"`
 	User                string            `yaml:"user,omitempty" json:"user,omitempty"`
 	Repositories        []string          `yaml:"repositories,omitempty" json:"repositories,omitempty"`
+	Tarball             string            `yaml:"tarball,omitempty" json:"tarball,omitempty"`
 	Platforms           []string          `yaml:"platforms,omitempty" json:"platforms,omitempty"`
 	Tags                []string          `yaml:"tags,omitempty" json:"tags,omitempty"`
 	CreationTime        string            `yaml:"creation_time,omitempty" json:"creation_time,omitempty"`
